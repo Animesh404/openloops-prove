@@ -37,6 +37,7 @@
   ],
   "scripts": {
     "test": "vitest run",
+    "test:interop": "npm run build && node --test tests/cjs-interop.test.cjs",
     "build": "tsup",
     "typecheck": "tsc --noEmit"
   },

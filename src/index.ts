@@ -4,3 +4,11 @@ export const version: string =
   typeof __PACKAGE_VERSION__ !== 'undefined'
     ? __PACKAGE_VERSION__
     : '0.1.0'
+
+export { createWorld, type World } from './world/world.js'
+export { MemoryMongo, type Doc, type Snapshot } from './world/memory-mongo.js'
+export { ScriptedModel, type ModelCall } from './world/scripted-model.js'
+export { stockDialects, type Dialect, type DialectContext } from './world/dialects.js'
+export { ConfigurationError, WorldBusyError, UnsupportedMongoOperation } from './errors.js'
+export type { RunEvent } from './events.js'
+export type { ModelTurn, SkillReplies } from './scenario.js'
