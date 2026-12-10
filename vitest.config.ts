@@ -7,4 +7,10 @@ export default defineConfig({
     environment: 'node',
     exclude: ['**/node_modules/**', '**/dist/**', 'tests/cjs-interop.test.cjs'],
   },
+  resolve: {
+    alias: {
+      'openloops-prove/bugs': new URL('./src/bugs/index.ts', import.meta.url).pathname,
+      'openloops-prove': new URL('./src/index.ts', import.meta.url).pathname,
+    },
+  },
 })
