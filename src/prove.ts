@@ -17,6 +17,7 @@ import { defaultInvariants } from './invariants/index.js'
 import { deriveAlphabet } from './generate/alphabet.js'
 import { scenarioArbitrary } from './generate/arbitraries.js'
 import { knownUpstream } from './known-upstream.js'
+import { renderStory } from './report/story.js'
 
 export interface ProveConfig {
   agent: AgentFactory
@@ -39,6 +40,7 @@ export interface Failure {
   run: RecordedRun
   violation: Violation
   story: string
+  configPath?: string
 }
 
 export interface Report {
@@ -49,33 +51,6 @@ export interface Report {
   failures: Failure[]
   knownUpstream: Failure[]
   durationMs: number
-}
-
-function formatStory(
-  scenario: Scenario,
-  _run: RecordedRun,
-  violation: Violation
-): string {
-  const lines: string[] = []
-  lines.push(`Invariant violated: ${violation.invariant}`)
-  lines.push(`Message: ${violation.message}`)
-  lines.push(
-    `Mode: ${scenario.mode}, Users: ${scenario.users}, ReuseAgent: ${scenario.reuseAgent}`
-  )
-  lines.push(`Steps (${scenario.steps.length}):`)
-  for (let i = 0; i < scenario.steps.length; i++) {
-    const step = scenario.steps[i]
-    lines.push(
-      `  Step ${i}: user=${step.user}, chat=${step.chat}, text="${step.text}"`
-    )
-    for (const turn of step.turns) {
-      lines.push(`    Turn: ${JSON.stringify(turn)}`)
-    }
-  }
-  lines.push(
-    `Violation reported at step ${violation.step}, event index ${violation.eventIndex}`
-  )
-  return lines.join('\n')
 }
 
 export async function prove(config: ProveConfig): Promise<Report> {
@@ -225,7 +200,17 @@ export async function prove(config: ProveConfig): Promise<Report> {
           scenario: counterexample,
           run: finalRun,
           violation: finalViolation,
-          story: formatStory(counterexample, finalRun, finalViolation),
+          story: renderStory(
+            {
+              invariant: targetInv.name,
+              message: finalViolation.message,
+              seed: passSeed,
+              path: checkResult.counterexamplePath ?? '',
+              run: finalRun,
+              violation: finalViolation,
+            },
+            { color: false }
+          ),
         }
 
         const isKnown = knownUpstream.some((entry) => {
@@ -327,10 +312,19 @@ export async function replay(
 
   const failures = await replayScenario(config, counterexampleScenario)
   if (failures.length > 0) {
+    const f = failures[0]
     return {
-      ...failures[0],
+      ...f,
       seed: config.seed,
       path: config.path,
+      story: renderStory(
+        {
+          ...f,
+          seed: config.seed,
+          path: config.path,
+        },
+        { color: false }
+      ),
     }
   }
   return null
@@ -373,7 +367,17 @@ export async function replayScenario(
           scenario,
           run,
           violation: v,
-          story: formatStory(scenario, run, v),
+          story: renderStory(
+            {
+              invariant: inv.name,
+              message: v.message,
+              seed: config.seed ?? 0,
+              path: '',
+              run,
+              violation: v,
+            },
+            { color: false }
+          ),
         })
       }
     }

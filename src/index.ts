@@ -41,5 +41,6 @@ export {
   type Report,
 } from './prove.js'
 export { knownUpstream, type KnownUpstream } from './known-upstream.js'
+export { renderStory, renderReport, type RenderStoryFailure } from './report/story.js'
 
 
