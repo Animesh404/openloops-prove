@@ -1,0 +1,58 @@
+{
+  "name": "openloops-prove",
+  "version": "0.1.0",
+  "description": "Seeded, offline property checker for openloops agents",
+  "type": "module",
+  "license": "Apache-2.0",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Animesh404/openloops-prove.git"
+  },
+  "engines": {
+    "node": ">=22.0.0"
+  },
+  "main": "./dist/index.cjs",
+  "module": "./dist/index.mjs",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.mjs",
+      "require": "./dist/index.cjs"
+    },
+    "./bugs": {
+      "types": "./dist/bugs/index.d.ts",
+      "import": "./dist/bugs/index.mjs",
+      "require": "./dist/bugs/index.cjs"
+    }
+  },
+  "bin": {
+    "openloops-prove": "dist/cli.cjs"
+  },
+  "files": [
+    "dist",
+    "README.md",
+    "LICENSE",
+    "NOTICE"
+  ],
+  "scripts": {
+    "test": "vitest run",
+    "build": "tsup",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "fast-check": "^4.11.0"
+  },
+  "peerDependencies": {
+    "nanosaas": "^0.15.0",
+    "openloops": "^0.27.0"
+  },
+  "devDependencies": {
+    "@types/node": "^22.13.9",
+    "nanosaas": "^0.15.0",
+    "openloops": "^0.27.0",
+    "tsup": "^8.4.0",
+    "typescript": "^5.8.2",
+    "vitest": "^3.0.8"
+  }
+}

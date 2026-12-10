@@ -1,0 +1,9 @@
+openloops-prove
+Copyright 2026 Animesh Jha
+
+This product includes software developed at
+openloops (https://github.com/jbarcosdev/openloops),
+Copyright 2024-2026 Jose Barcos,
+licensed under the Apache License, Version 2.0.
+Specifically, the in-memory MongoDB implementation is adapted from
+upstream openloops (tests/support/fake-mongo-client.ts).
