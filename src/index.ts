@@ -22,3 +22,5 @@ export type {
 } from './scenario.js'
 export { validateScenario } from './scenario.js'
 export { runScenario, type AgentFactory } from './runner.js'
+export * from './invariants/index.js'
+
