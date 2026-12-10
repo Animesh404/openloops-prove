@@ -28,7 +28,7 @@ export interface RecordedRun {
   finalDb: Snapshot
 }
 
-export function normalize(run: RecordedRun): unknown {
+export function normalize(val: unknown): unknown {
   const idMap = new Map<string, string>()
   const timeMap = new Map<string, string>()
   let nextId = 0
@@ -123,5 +123,5 @@ export function normalize(run: RecordedRun): unknown {
     return val
   }
 
-  return walk(run)
+  return walk(val)
 }
