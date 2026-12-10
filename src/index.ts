@@ -23,4 +23,23 @@ export type {
 export { validateScenario } from './scenario.js'
 export { runScenario, type AgentFactory } from './runner.js'
 export * from './invariants/index.js'
+export {
+  deriveAlphabet,
+  validArgs,
+  inventedArgs,
+  DEFAULT_GROUNDED_IDS,
+  DEFAULT_INVENTED_IDS,
+  type Alphabet,
+} from './generate/alphabet.js'
+export { scenarioArbitrary } from './generate/arbitraries.js'
+export {
+  prove,
+  replay,
+  replayScenario,
+  type ProveConfig,
+  type Failure,
+  type Report,
+} from './prove.js'
+export { knownUpstream, type KnownUpstream } from './known-upstream.js'
+
 

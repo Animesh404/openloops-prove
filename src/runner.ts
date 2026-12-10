@@ -1,5 +1,6 @@
 import { ObjectId } from 'nanosaas/db'
 import type { Agent } from 'openloops/core'
+import { ConfigurationError } from './errors.js'
 import type { World } from './world/world.js'
 import type { Scenario } from './scenario.js'
 import type { RecordedRun, StepResult } from './events.js'
@@ -83,6 +84,12 @@ export async function runScenario(
           options: { executionMode: scenario.mode },
         })
       } catch (err: any) {
+        if (err instanceof ConfigurationError) {
+          throw err
+        }
+        if (world.model.lastError instanceof ConfigurationError) {
+          throw world.model.lastError
+        }
         const errorMsg = err instanceof Error ? err.message : String(err)
         const errorCode = err?.code ?? err?.errorCode
         world.events.push({
@@ -101,6 +108,10 @@ export async function runScenario(
           chatsBefore,
         })
         continue
+      }
+
+      if (world.model.lastError instanceof ConfigurationError) {
+        throw world.model.lastError
       }
 
       const stepChatId = res?.data?._id ? res.data._id.toString() : chatId

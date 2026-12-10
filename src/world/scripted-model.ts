@@ -25,6 +25,7 @@ export class ScriptedModel {
   private readonly dialects: Record<string, Dialect>
   readonly calls: ModelCall[] = []
   onCall?: (call: ModelCall) => void
+  lastError?: unknown
 
   constructor(dialects?: Record<string, Dialect>) {
     this.dialects = { ...stockDialects, ...dialects }
@@ -52,9 +53,11 @@ export class ScriptedModel {
     const dialect = this.dialects[origin]
 
     if (!dialect) {
-      throw new ConfigurationError(
+      const err = new ConfigurationError(
         `No dialect for skill "${origin}". Add dialect: { ${origin}: (turn, ctx) => string } to the config.`
       )
+      this.lastError = err
+      throw err
     }
 
     const chatId =
@@ -111,5 +114,6 @@ export class ScriptedModel {
     this.queue = []
     this.replies = {}
     this.calls.length = 0
+    this.lastError = undefined
   }
 }
