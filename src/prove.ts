@@ -230,6 +230,13 @@ export async function prove(config: ProveConfig): Promise<Report> {
 
         const isKnown = knownUpstream.some((entry) => {
           if (entry.invariant !== failure.invariant) return false
+          if (entry.matches) {
+            return entry.matches({
+              invariant: failure.invariant,
+              run: failure.run,
+              violation: failure.violation,
+            })
+          }
           const normFail = normalize(failure.scenario)
           const normEntry = normalize(entry.scenario)
           return JSON.stringify(normFail) === JSON.stringify(normEntry)

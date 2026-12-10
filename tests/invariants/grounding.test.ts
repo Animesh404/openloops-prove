@@ -219,9 +219,9 @@ describe('Grounding Invariants - Unit Tests', () => {
       expect(defaultInvariants).toHaveLength(11)
       const names = defaultInvariants.map((inv) => inv.name)
       expect(names).toEqual([
-        'destructive-needs-confirmation',
         'declined-means-cancelled',
         'unclear-asks-again',
+        'destructive-needs-confirmation',
         'stops-by-itself',
         'respects-budget',
         'deterministic-replay',

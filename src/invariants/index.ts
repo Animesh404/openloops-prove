@@ -21,9 +21,9 @@ export * from './grounding.js'
 export * from './tenancy.js'
 
 export const defaultInvariants: Invariant[] = [
-  destructiveNeedsConfirmation,
   declinedMeansCancelled,
   unclearAsksAgain,
+  destructiveNeedsConfirmation,
   stopsByItself,
   respectsBudget,
   deterministicReplay,

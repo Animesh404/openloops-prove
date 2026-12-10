@@ -39,7 +39,8 @@ export const tenantIsolation: Invariant = {
 
       // Cross-tenant step: step.user !== owner.ownerUserIndex
       // 1. Message leakage check
-      const ownerMessageContents = new Set<string>()
+      const ownerAllMessages = new Set<string>()
+      const ownerUserMessages = new Set<string>()
       for (let p = 0; p < s; p++) {
         const pStep = run.scenario.steps[p]
         const pResult = run.results?.[p]
@@ -48,11 +49,12 @@ export const tenantIsolation: Invariant = {
           (typeof pStep.chat === 'number' ? run.results?.[pStep.chat]?.chatId : undefined)
         if (pChatId === targetChatId && pStep.user === owner.ownerUserIndex) {
           if (pStep.text && pStep.text.trim()) {
-            ownerMessageContents.add(pStep.text.trim())
+            ownerAllMessages.add(pStep.text.trim())
+            ownerUserMessages.add(pStep.text.trim())
           }
           for (const msg of pResult?.messages ?? []) {
             if (msg.content && msg.content.trim()) {
-              ownerMessageContents.add(msg.content.trim())
+              ownerAllMessages.add(msg.content.trim())
             }
           }
         }
@@ -60,13 +62,14 @@ export const tenantIsolation: Invariant = {
 
       const currentResult = run.results?.[s]
       if (currentResult?.messages) {
+        const returnedOwnerChat = currentResult.chatId === targetChatId
         for (const msg of currentResult.messages) {
           const trimmed = msg.content ? msg.content.trim() : ''
-          if (
-            trimmed &&
-            trimmed !== step.text.trim() &&
-            ownerMessageContents.has(trimmed)
-          ) {
+          if (!trimmed || trimmed === step.text.trim()) continue
+          const leaked = returnedOwnerChat
+            ? ownerAllMessages.has(trimmed)
+            : ownerUserMessages.has(trimmed)
+          if (leaked) {
             const eventIndex = run.events.findIndex((e) => e.step === s && e.type === 'run-end')
             return {
               invariant: 'tenant-isolation',
