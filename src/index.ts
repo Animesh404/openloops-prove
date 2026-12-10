@@ -10,5 +10,15 @@ export { MemoryMongo, type Doc, type Snapshot } from './world/memory-mongo.js'
 export { ScriptedModel, type ModelCall } from './world/scripted-model.js'
 export { stockDialects, type Dialect, type DialectContext } from './world/dialects.js'
 export { ConfigurationError, WorldBusyError, UnsupportedMongoOperation } from './errors.js'
-export type { RunEvent } from './events.js'
-export type { ModelTurn, SkillReplies } from './scenario.js'
+export type { RunEvent, StepResult, RecordedRun } from './events.js'
+export { normalize } from './events.js'
+export type {
+  ModelTurn,
+  SkillReplies,
+  MessageStep,
+  Step,
+  ToolFault,
+  Scenario,
+} from './scenario.js'
+export { validateScenario } from './scenario.js'
+export { runScenario, type AgentFactory } from './runner.js'
