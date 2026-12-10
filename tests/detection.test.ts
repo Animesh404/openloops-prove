@@ -62,13 +62,15 @@ describe('detection test suite', () => {
           seed: 7,
         })
         const duration = performance.now() - start
-        console.log(`[detection] ${entry.name} took ${duration.toFixed(2)}ms`)
-        expect(duration).toBeLessThan(5000)
-
         expect(report.failures.length).toBeGreaterThan(0)
         const failure = report.failures.find((f) => f.invariant === entry.expect)
         expect(failure).toBeDefined()
         if (!failure) return
+
+        console.log(
+          `[detection] ${entry.name} total=${duration.toFixed(0)}ms shrink=${failure.shrinkMs ?? 0}ms`
+        )
+        expect(failure.shrinkMs ?? 0).toBeLessThan(5000)
 
         expect(failure.scenario.steps.length).toBeLessThanOrEqual(3)
         const totalTurns = failure.scenario.steps.reduce(

@@ -12,7 +12,7 @@ describe('CLI test suite', () => {
     if (!fs.existsSync(cliBin)) {
       execSync('npm run build', { cwd: rootDir, stdio: 'inherit' })
     }
-  })
+  }, 30_000)
 
   it('run nonexistent-config.mjs exits 2 with Cannot load config in stderr', () => {
     const res = spawnSync('node', [cliBin, 'run', 'nonexistent-config.mjs'], {

@@ -31,9 +31,9 @@ jobs:
 
       - run: npm ci
       - run: npm run typecheck
+      - run: npm run build
       - run: npm test
       - run: npm run test:interop
-      - run: npm run build
 
       - name: Publish to npm with provenance
         run: npm publish --provenance --access public

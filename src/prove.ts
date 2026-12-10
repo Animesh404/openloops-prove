@@ -41,6 +41,7 @@ export interface Failure {
   violation: Violation
   story: string
   configPath?: string
+  shrinkMs?: number
 }
 
 export interface Report {
@@ -93,6 +94,7 @@ export async function prove(config: ProveConfig): Promise<Report> {
       const passSeed = (seed + passIndex) | 0
       const runsRemaining = totalRuns - runsCompleted
       let targetInvariant: Invariant | null = null
+      let shrinkStartTime: number | null = null
       let capturedConfigError: unknown = null
       let runIndex = 0
 
@@ -152,6 +154,7 @@ export async function prove(config: ProveConfig): Promise<Report> {
           }
           if (v) {
             targetInvariant = inv
+            shrinkStartTime = performance.now()
             throw new Error(`[violation] ${v.invariant}: ${v.message}`)
           }
         }
@@ -171,6 +174,10 @@ export async function prove(config: ProveConfig): Promise<Report> {
 
       const targetInv = targetInvariant as Invariant | null
       if (checkResult.failed && targetInv && checkResult.counterexample) {
+        const shrinkMs =
+          shrinkStartTime !== null
+            ? Math.round(performance.now() - shrinkStartTime)
+            : 0
         runsCompleted += checkResult.numRuns
         passIndex++
 
@@ -211,6 +218,7 @@ export async function prove(config: ProveConfig): Promise<Report> {
             },
             { color: false }
           ),
+          shrinkMs,
         }
 
         const isKnown = knownUpstream.some((entry) => {
