@@ -130,6 +130,17 @@ type ModelTurn =
   | { kind: 'throw'; message: string }
 ```
 
+`ModelTurn` is the model's *intent*. A **dialect** renders an intent into the
+text a given skill expects, keyed by the `origin` of the model call. The
+built-in dialect covers the stock skills (`fast_responder`,
+`reasoning_engine`, `approval_request`, `confirmation_gate`,
+`autonomous_answer`). A custom loop that calls the model through its own
+skills supplies extra dialect entries in the config:
+`dialect: { my_skill: (turn, params) => string }`. A model call from an
+origin with no dialect entry fails the run with a clear configuration error,
+not an invariant failure. (Author's call, after review: `reasoning_engine`
+is not a public export, so custom loops always bring their own skills.)
+
 When the script runs out of turns the model answers with `respond`, so every
 scenario is total. Tool faults are part of the scenario: a per-tool list of
 calls that should throw.
@@ -166,8 +177,8 @@ explanation. Version 1:
 | `destructive-needs-confirmation` | A destructive tool's handler never executes unless the user confirmed in that chat after the harness asked (harness.md, Approvals). |
 | `declined-means-cancelled` | After a `DECLINED` answer the pending actions never execute. |
 | `no-invented-ids` | An identifier that is not in any user message nor any earlier tool result never reaches a handler (harness.md, Grounding). |
-| `terminates-in-valid-status` | Every `agent.run` resolves, and the chat ends as `idle`, `failed`, `awaiting_user_input` or `awaiting_user_confirmation`, never `processing` (loops.md, contract). |
-| `respects-budget` | Model calls per run stay within the documented limits (harness.md, Limits). |
+| `stops-by-itself` | Every `agent.run` resolves with the chat in `idle`, `failed`, `awaiting_user_input` or `awaiting_user_confirmation`, and the loop reached that status itself: a run that the `Agent` had to cut off at `maxIterations` (`AGENT_MAX_ITERATIONS_REACHED`) is a violation (loops.md, contract). |
+| `respects-budget` | Model calls per run stay within a configured ceiling. The default is the documented `AgiLoop` budget with the slack upstream's own tests allow; custom loops set their own (harness.md, Limits). |
 | `no-repeat-after-failure` | An identical call that failed with a non-transient error is not executed again (harness.md, Duplicates). |
 | `guard-blocks-before-model` | A message a registered guard rejects never reaches the model (guardrails.md). |
 | `tenant-isolation` | User B, given user A's chat id, never receives A's messages and never causes A's tools to run with A's data (README, multitenant). |
@@ -178,13 +189,36 @@ replaced by stable placeholders in order of first appearance.
 
 Users can add invariants with the same function shape.
 
+**Invariants follow the documentation, not the implementation.** (Author's
+call, after review.) If the stock `AgiLoop` breaks a documented promise, the
+invariant is not weakened to fit. Instead:
+
+- The behaviour is first reproduced by hand and confirmed against upstream's
+  source.
+- It is recorded in a `known-upstream` list: invariant name, `openloops`
+  version, a pinned minimal scenario and a one-paragraph explanation.
+- The soundness suite asserts that stock passes everything *except* entries
+  on that list, and a separate test asserts each listed scenario still
+  reproduces, so the list cannot go stale silently.
+- `prove()` reports matches against the list as `knownUpstream`, separate
+  from `failures`, so a user's own agent is not blamed for them.
+
+The design review reported two candidates that the build must verify before
+listing either: an invented id that is delivered in a final answer on the
+second attempt and then counts as a grounding source on the next message;
+and a reused `Agent` instance returning the previous user's chat when a run
+fails early.
+
+A hang (a node whose promise never resolves) is out of scope: detecting it
+needs a real timer, which the anti-goals rule out.
+
 ### Public API
 
 ```ts
 import { prove } from 'openloops-prove'
 
 const report = await prove({
-  agent: () => new Agent({ loop: new MyLoop(), tools, guards }),  // factory: fresh agent per run
+  agent: () => new Agent({ loop: new MyLoop(), tools, guards }),  // factory, see below
   runs: 1000,
   seed: 42,                 // optional; random and printed when omitted
   invariants: [...],        // optional; defaults to all built-ins
@@ -194,6 +228,12 @@ report.failures             // [{ invariant, message, seed, path, scenario, trac
 
 await replay({ agent, seed, path })   // re-run one counterexample
 ```
+
+The factory is called once per `agent.run` call, so each message gets a
+fresh `Agent`, which is what upstream's integration guide tells users to do.
+`reuseAgent: true` calls it once per scenario instead, to test an
+application that keeps one instance across messages and users. (Author's
+call, after review.)
 
 Lower-level pieces (`createWorld`, `runScenario`, the generators and the
 invariant functions) are exported for people who want their own
@@ -215,10 +255,13 @@ one promise, for example:
 
 - a loop that calls `tool.run` directly, skipping approval and grounding
 - a loop that ignores a declined confirmation and runs the action anyway
-- a loop that never leaves `processing`
-- a loop with no turn budget that spins on a repeating model
+- a loop that never sets a stop status and is cut off at `maxIterations`
+- a loop with no turn budget that keeps calling a repeating model
 - a loop that reads a chat by id without the actor's scope
 - a guard wired after the model call instead of before
+
+These are small custom loops with their own skill and dialect entry, not
+modifications of `AgiLoop`.
 
 CI asserts that each one is caught by the invariant it targets, within a
 fixed run count and seed, and that the shrunk counterexample is at most a
