@@ -7,7 +7,7 @@ import { Tool } from 'openloops/tools'
 import { LLMClient } from 'openloops/clients'
 import { setMongoDBClientProvider } from 'nanosaas/db'
 import { MemoryMongo, MemoryCollection } from '../../src/world/memory-mongo'
-import { UnsupportedMongoOperation } from '../../src/errors'
+import { UnsupportedMongoOperation, SimulatedCrashError } from '../../src/errors'
 
 describe('MemoryMongo unit tests', () => {
   it('insert then findOne by ObjectId and by string id return the same doc', async () => {
@@ -375,5 +375,67 @@ describe('MemoryMongo integration with real Agent confirm flow', () => {
       Logger.prototype.error = originalLoggerError
       setMongoDBClientProvider()
     }
+  })
+
+  it('crashAt(N) causes N-th write to throw SimulatedCrashError(N) without mutating, subsequent operations throw until clearCrash()', async () => {
+    const mongo = new MemoryMongo()
+    const coll = mongo.collection('items')
+
+    mongo.crashAt(3)
+
+    // Writes 1 and 2 succeed
+    await coll.insertOne({ name: 'doc1' })
+    await coll.insertOne({ name: 'doc2' })
+    expect(mongo.writes).toBe(2)
+
+    // Write 3 attempts and must throw SimulatedCrashError(3) BEFORE mutating
+    let thrown: any
+    try {
+      await coll.insertOne({ name: 'doc3' })
+    } catch (err) {
+      thrown = err
+    }
+    expect(thrown).toBeInstanceOf(SimulatedCrashError)
+    expect((thrown as SimulatedCrashError).atWrite).toBe(3)
+    expect(mongo.writes).toBe(2)
+    expect(mongo.isCrashed).toBe(true)
+
+    // Subsequent read throws SimulatedCrashError(3)
+    await expect(coll.findOne({ name: 'doc1' })).rejects.toThrowError(SimulatedCrashError)
+    await expect(coll.find().toArray()).rejects.toThrowError(SimulatedCrashError)
+
+    // Subsequent write throws SimulatedCrashError(3)
+    await expect(coll.insertOne({ name: 'doc4' })).rejects.toThrowError(SimulatedCrashError)
+    expect(mongo.writes).toBe(2)
+
+    // Clear crash: restarts process, keeps writes 1 and 2 intact, write 3 was not mutated
+    mongo.clearCrash()
+    expect(mongo.isCrashed).toBe(false)
+
+    const allDocs = await coll.find().toArray()
+    expect(allDocs).toHaveLength(2)
+    expect(allDocs.map((d) => d.name)).toEqual(['doc1', 'doc2'])
+
+    // New write succeeds after clearCrash
+    await coll.insertOne({ name: 'doc5' })
+    expect(mongo.writes).toBe(3)
+    const updatedDocs = await coll.find().toArray()
+    expect(updatedDocs).toHaveLength(3)
+  })
+
+  it('reset() clears crash state', async () => {
+    const mongo = new MemoryMongo()
+    const coll = mongo.collection('items')
+    mongo.crashAt(1)
+
+    await expect(coll.insertOne({ name: 'test' })).rejects.toThrowError(SimulatedCrashError)
+    expect(mongo.isCrashed).toBe(true)
+
+    mongo.reset()
+    expect(mongo.isCrashed).toBe(false)
+    expect(mongo.writes).toBe(0)
+
+    await coll.insertOne({ name: 'afterReset' })
+    expect(mongo.writes).toBe(1)
   })
 })

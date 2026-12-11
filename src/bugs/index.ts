@@ -4,6 +4,7 @@ import { DirectRunLoop } from './direct-run.js'
 import { IgnoresDeclineLoop } from './ignores-decline.js'
 import { NeverStopsLoop } from './never-stops.js'
 import { NoBudgetLoop } from './no-budget.js'
+import { NonIdempotentCrashLoop } from './non-idempotent-crash.js'
 
 export {
   miniDialect,
@@ -13,6 +14,7 @@ export {
   IgnoresDeclineLoop,
   NeverStopsLoop,
   NoBudgetLoop,
+  NonIdempotentCrashLoop,
 }
 
 export const referenceBugs: {

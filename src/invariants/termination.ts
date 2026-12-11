@@ -3,7 +3,7 @@ import type { CheckContext, Invariant, Violation } from './types.js'
 
 export const AGENT_MAX_ITERATIONS_REACHED = 'AGENT_MAX_ITERATIONS_REACHED'
 
-const VALID_STOP_STATUSES = new Set([
+export const VALID_STOP_STATUSES = new Set([
   'idle',
   'failed',
   'awaiting_user_input',

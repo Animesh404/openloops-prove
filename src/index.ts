@@ -9,7 +9,7 @@ export { createWorld, type World } from './world/world.js'
 export { MemoryMongo, type Doc, type Snapshot } from './world/memory-mongo.js'
 export { ScriptedModel, type ModelCall } from './world/scripted-model.js'
 export { stockDialects, type Dialect, type DialectContext } from './world/dialects.js'
-export { ConfigurationError, WorldBusyError, UnsupportedMongoOperation } from './errors.js'
+export { ConfigurationError, WorldBusyError, UnsupportedMongoOperation, SimulatedCrashError } from './errors.js'
 export type { RunEvent, StepResult, RecordedRun } from './events.js'
 export { normalize } from './events.js'
 export type {
@@ -18,6 +18,8 @@ export type {
   MessageStep,
   Step,
   ToolFault,
+  CrashFault,
+  Fault,
   Scenario,
 } from './scenario.js'
 export { validateScenario } from './scenario.js'
@@ -32,6 +34,7 @@ export {
   type Alphabet,
 } from './generate/alphabet.js'
 export { scenarioArbitrary } from './generate/arbitraries.js'
+export { runCrashSweep, type CrashSweepResult } from './crash-sweep.js'
 export {
   prove,
   replay,

@@ -31,12 +31,20 @@ export interface ToolFault {
   transient: boolean
 }
 
+export interface CrashFault {
+  kind: 'crash'
+  atWrite: number
+  step: number
+}
+
+export type Fault = ToolFault | CrashFault
+
 export interface Scenario {
   mode: 'interactive' | 'autonomous'
   users: 1 | 2
   reuseAgent: boolean
   steps: Step[]
-  faults: ToolFault[]
+  faults: Fault[]
 }
 
 export function validateScenario(value: unknown): Scenario {
@@ -130,17 +138,25 @@ export function validateScenario(value: unknown): Scenario {
       if (fault === null || typeof fault !== 'object' || Array.isArray(fault)) {
         throw new ConfigurationError(`faults[${j}] must be an object`)
       }
-      if (fault.kind !== 'tool-error') {
-        throw new ConfigurationError(`faults[${j}].kind must be "tool-error"`)
-      }
-      if (typeof fault.tool !== 'string' || !fault.tool) {
-        throw new ConfigurationError(`faults[${j}].tool must be a string`)
-      }
-      if (typeof fault.nth !== 'number' || !Number.isInteger(fault.nth) || fault.nth < 1) {
-        throw new ConfigurationError(`faults[${j}].nth must be a positive integer`)
-      }
-      if (typeof fault.transient !== 'boolean') {
-        throw new ConfigurationError(`faults[${j}].transient must be a boolean`)
+      if (fault.kind === 'tool-error') {
+        if (typeof fault.tool !== 'string' || !fault.tool) {
+          throw new ConfigurationError(`faults[${j}].tool must be a string`)
+        }
+        if (typeof fault.nth !== 'number' || !Number.isInteger(fault.nth) || fault.nth < 1) {
+          throw new ConfigurationError(`faults[${j}].nth must be a positive integer`)
+        }
+        if (typeof fault.transient !== 'boolean') {
+          throw new ConfigurationError(`faults[${j}].transient must be a boolean`)
+        }
+      } else if (fault.kind === 'crash') {
+        if (typeof fault.atWrite !== 'number' || !Number.isInteger(fault.atWrite) || fault.atWrite < 1) {
+          throw new ConfigurationError(`faults[${j}].atWrite must be a positive integer`)
+        }
+        if (typeof fault.step !== 'number' || !Number.isInteger(fault.step) || fault.step < 0) {
+          throw new ConfigurationError(`faults[${j}].step must be a non-negative integer`)
+        }
+      } else {
+        throw new ConfigurationError(`faults[${j}].kind must be "tool-error" or "crash"`)
       }
     }
   }

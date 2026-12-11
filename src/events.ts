@@ -7,6 +7,7 @@ export type RunEvent =
   | { type: 'model-reply'; step: number; origin: string; text?: string; threw?: string; turn?: ModelTurn }
   | { type: 'handler-start'; step: number; tool: string; destructive: boolean; args: unknown; actorUserId?: string; chatStatus?: string }
   | { type: 'handler-end'; step: number; tool: string; ok: boolean; output?: unknown; error?: string }
+  | { type: 'crash'; step: number; atWrite: number }
   | { type: 'run-end'; step: number; chatId?: string; status?: string; error?: string; errorCode?: string; lastAnswer?: string }
 
 export interface StepResult {

@@ -63,6 +63,7 @@ export async function runCli(): Promise<void> {
       runs?: string
       path?: string
       json?: boolean
+      crashes?: boolean
       help?: boolean
     }
     positionals: string[]
@@ -76,6 +77,7 @@ export async function runCli(): Promise<void> {
         runs: { type: 'string' },
         path: { type: 'string' },
         json: { type: 'boolean' },
+        crashes: { type: 'boolean' },
         help: { type: 'boolean', short: 'h' },
       },
       allowPositionals: true,
@@ -145,6 +147,9 @@ export async function runCli(): Promise<void> {
         process.exit(2)
       }
       config.runs = runs
+    }
+    if (values.crashes) {
+      config.search = { ...config.search, crashes: true }
     }
 
     const report = await prove(config)

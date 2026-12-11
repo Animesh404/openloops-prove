@@ -13,11 +13,12 @@ import type {
   Verdict,
   Violation,
 } from './invariants/types.js'
-import { defaultInvariants } from './invariants/index.js'
+import { defaultInvariants, persistenceInvariants } from './invariants/index.js'
 import { deriveAlphabet } from './generate/alphabet.js'
 import { scenarioArbitrary } from './generate/arbitraries.js'
 import { knownUpstream } from './known-upstream.js'
 import { renderStory } from './report/story.js'
+import { runCrashSweep } from './crash-sweep.js'
 
 export interface ProveConfig {
   agent: AgentFactory
@@ -29,6 +30,10 @@ export interface ProveConfig {
   maxSteps?: number
   maxTurns?: number
   reuseAgent?: boolean | 'both'
+  search?: {
+    crashes?: boolean
+    crashScenarios?: number
+  }
 }
 
 export interface Failure {
@@ -52,6 +57,10 @@ export interface Report {
   failures: Failure[]
   knownUpstream: Failure[]
   durationMs: number
+  crashCoverage?: {
+    scenarios: number
+    crashPointsHit: number
+  }
 }
 
 export async function prove(config: ProveConfig): Promise<Report> {
@@ -61,7 +70,10 @@ export async function prove(config: ProveConfig): Promise<Report> {
       ? config.seed
       : Math.floor(Math.random() * 0x7fffffff)
   const totalRuns = config.runs !== undefined ? config.runs : 1000
-  const allInvariants = config.invariants ?? defaultInvariants
+  const baseInvariants = config.invariants ?? defaultInvariants
+  const allInvariants = config.search?.crashes
+    ? Array.from(new Set([...baseInvariants, ...persistenceInvariants]))
+    : baseInvariants
   const budget = { modelCallsPerRun: config.budget?.modelCallsPerRun ?? 30 }
 
   const sampleAgent = await config.agent()
@@ -250,6 +262,55 @@ export async function prove(config: ProveConfig): Promise<Report> {
       }
     }
 
+    let crashCoverage: { scenarios: number; crashPointsHit: number } | undefined
+    if (config.search?.crashes) {
+      const crashScenariosCount = config.search.crashScenarios ?? 10
+      const sampled = fc.sample(scenarioArb, { seed, numRuns: crashScenariosCount })
+      let totalPointsHit = 0
+      for (const sc of sampled) {
+        const sweepResult = await runCrashSweep(world, config.agent, sc, {
+          tools,
+          budget,
+          invariants: allInvariants,
+          seed,
+        })
+        totalPointsHit += sweepResult.crashPointsHit
+        for (const failure of sweepResult.failures) {
+          for (const inv of allInvariants) {
+            if (inv.exercised ? inv.exercised(failure.run) : true) {
+              exercisedSet.add(inv.name)
+            }
+          }
+          const isKnown = knownUpstream.some((entry) => {
+            if (entry.invariant !== failure.invariant) return false
+            if (entry.matches) {
+              return entry.matches({
+                invariant: failure.invariant,
+                run: failure.run,
+                violation: failure.violation,
+              })
+            }
+            const normFail = normalize(failure.scenario)
+            const normEntry = normalize(entry.scenario)
+            return JSON.stringify(normFail) === JSON.stringify(normEntry)
+          })
+          if (isKnown) {
+            if (!knownUpstreamFailures.some((f) => f.invariant === failure.invariant)) {
+              knownUpstreamFailures.push(failure)
+            }
+          } else {
+            if (!failures.some((f) => f.invariant === failure.invariant)) {
+              failures.push(failure)
+            }
+          }
+        }
+      }
+      crashCoverage = {
+        scenarios: sampled.length,
+        crashPointsHit: totalPointsHit,
+      }
+    }
+
     const verdicts: Record<string, Verdict> = {}
     const violatedNames = new Set([
       ...failures.map((f) => f.invariant),
@@ -276,6 +337,7 @@ export async function prove(config: ProveConfig): Promise<Report> {
       failures,
       knownUpstream: knownUpstreamFailures,
       durationMs,
+      ...(crashCoverage ? { crashCoverage } : {}),
     }
   } finally {
     world.dispose()

@@ -19,6 +19,7 @@ export * from './termination.js'
 export * from './replay.js'
 export * from './grounding.js'
 export * from './tenancy.js'
+export * from './persistence.js'
 
 export const defaultInvariants: Invariant[] = [
   declinedMeansCancelled,

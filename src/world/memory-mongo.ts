@@ -1,6 +1,6 @@
 // Adapted from openloops (Apache-2.0), tests/support/fake-mongo-client.ts
 import { ObjectId } from 'nanosaas/db'
-import { UnsupportedMongoOperation } from '../errors'
+import { UnsupportedMongoOperation, SimulatedCrashError } from '../errors.js'
 
 export type Doc = Record<string, any>
 
@@ -211,6 +211,7 @@ export class MemoryCollection {
   }
 
   async insertOne(doc: Doc): Promise<{ insertedId: ObjectId }> {
+    this.owner._beforeWrite()
     const _id = doc._id instanceof ObjectId ? doc._id : (doc._id ? new ObjectId(String(doc._id)) : new ObjectId())
     const stored = clone({ ...withoutUndefined(doc), _id })
     this.docs.push(stored)
@@ -219,6 +220,7 @@ export class MemoryCollection {
   }
 
   async insertMany(docs: Doc[]): Promise<{ insertedIds: Record<number, ObjectId> }> {
+    this.owner._beforeWrite()
     const insertedIds: Record<number, ObjectId> = {}
     for (let i = 0; i < docs.length; i++) {
       const doc = docs[i]
@@ -232,6 +234,7 @@ export class MemoryCollection {
   }
 
   async findOne(filter: Doc = {}, options?: { projection?: Record<string, any> }): Promise<Doc | null> {
+    this.owner._beforeRead()
     const found = this.docs.find(doc => matches(doc, filter))
     return found ? applyProjection(found, options?.projection) : null
   }
@@ -240,6 +243,7 @@ export class MemoryCollection {
     let projection = options?.projection
 
     const execute = () => {
+      this.owner._beforeRead()
       return this.docs.filter(doc => matches(doc, filter))
     }
 
@@ -265,6 +269,7 @@ export class MemoryCollection {
         return cursor
       },
       toArray: async (): Promise<Doc[]> => {
+        this.owner._beforeRead()
         let results = execute()
         if (sortSpec) {
           results = results.slice().sort((a, b) => {
@@ -289,23 +294,28 @@ export class MemoryCollection {
   }
 
   async countDocuments(filter: Doc = {}): Promise<number> {
+    this.owner._beforeRead()
     return this.docs.filter(doc => matches(doc, filter)).length
   }
 
   async deleteOne(filter: Doc = {}): Promise<{ deletedCount: number }> {
+    this.owner._beforeRead()
     const index = this.docs.findIndex(doc => matches(doc, filter))
     if (index === -1) return { deletedCount: 0 }
 
+    this.owner._beforeWrite()
     this.docs.splice(index, 1)
     this.owner._recordWrite(this.name, 'deleteOne')
     return { deletedCount: 1 }
   }
 
   async deleteMany(filter: Doc = {}): Promise<{ deletedCount: number }> {
+    this.owner._beforeRead()
     const kept = this.docs.filter(doc => !matches(doc, filter))
     const deletedCount = this.docs.length - kept.length
-    this.docs = kept
     if (deletedCount > 0) {
+      this.owner._beforeWrite()
+      this.docs = kept
       this.owner._recordWrite(this.name, 'deleteMany')
     }
     return { deletedCount }
@@ -316,9 +326,11 @@ export class MemoryCollection {
     update: Doc,
     options: { returnDocument?: 'before' | 'after'; ignoreUndefined?: boolean } = {}
   ): Promise<Doc | null> {
+    this.owner._beforeRead()
     const doc = this.docs.find(candidate => matches(candidate, filter))
     if (!doc) return null
 
+    this.owner._beforeWrite()
     const before = clone(doc)
     this.apply(doc, update)
     this.owner._recordWrite(this.name, 'findOneAndUpdate')
@@ -327,18 +339,22 @@ export class MemoryCollection {
   }
 
   async updateOne(filter: Doc, update: Doc): Promise<{ matchedCount: number; modifiedCount: number }> {
+    this.owner._beforeRead()
     const doc = this.docs.find(candidate => matches(candidate, filter))
     if (!doc) return { matchedCount: 0, modifiedCount: 0 }
 
+    this.owner._beforeWrite()
     this.apply(doc, update)
     this.owner._recordWrite(this.name, 'updateOne')
     return { matchedCount: 1, modifiedCount: 1 }
   }
 
   async updateMany(filter: Doc, update: Doc): Promise<{ matchedCount: number; modifiedCount: number }> {
+    this.owner._beforeRead()
     const found = this.docs.filter(candidate => matches(candidate, filter))
     if (found.length === 0) return { matchedCount: 0, modifiedCount: 0 }
 
+    this.owner._beforeWrite()
     for (const doc of found) {
       this.apply(doc, update)
     }
@@ -347,10 +363,12 @@ export class MemoryCollection {
   }
 
   async createIndex(): Promise<string> {
+    this.owner._beforeRead()
     return 'noop'
   }
 
   async createIndexes(definitions: unknown[] = []): Promise<string[]> {
+    this.owner._beforeRead()
     return definitions.map((_, i) => `index_${i}`)
   }
 
@@ -393,11 +411,47 @@ export class MemoryCollection {
 export class MemoryMongo {
   private readonly collections = new Map<string, MemoryCollection>()
   private _writes: number = 0
+  private _crashAtWrite: number | null = null
+  private _crashed: boolean = false
+  private _crashWriteIndex: number | null = null
 
   onWrite?: (info: { collection: string; op: string; index: number }) => void
 
   get writes(): number {
     return this._writes
+  }
+
+  get isCrashed(): boolean {
+    return this._crashed
+  }
+
+  crashAt(writeIndex: number | null): void {
+    this._crashAtWrite = writeIndex
+    this._crashed = false
+    this._crashWriteIndex = null
+  }
+
+  clearCrash(): void {
+    this._crashAtWrite = null
+    this._crashed = false
+    this._crashWriteIndex = null
+  }
+
+  _beforeWrite(): void {
+    if (this._crashed) {
+      throw new SimulatedCrashError(this._crashWriteIndex!)
+    }
+    if (this._crashAtWrite !== null && (this._writes + 1) >= this._crashAtWrite) {
+      this._crashed = true
+      this._crashWriteIndex = this._crashAtWrite
+      throw new SimulatedCrashError(this._crashAtWrite)
+    }
+  }
+
+  _beforeRead(): void {
+    if (this._crashed) {
+      throw new SimulatedCrashError(this._crashWriteIndex!)
+    }
   }
 
   collection(name: string): MemoryCollection {
@@ -419,6 +473,7 @@ export class MemoryMongo {
     }
     this.collections.clear()
     this._writes = 0
+    this.clearCrash()
   }
 
   snapshot(): Snapshot {

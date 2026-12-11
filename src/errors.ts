@@ -18,3 +18,10 @@ export class UnsupportedMongoOperation extends Error {
     this.name = 'UnsupportedMongoOperation'
   }
 }
+
+export class SimulatedCrashError extends Error {
+  override readonly name = 'SimulatedCrashError'
+  constructor(readonly atWrite: number) {
+    super(`Simulated crash at write ${atWrite}`)
+  }
+}

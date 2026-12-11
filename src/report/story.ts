@@ -173,6 +173,10 @@ function formatEvent(ev: RunEvent, isViolatingEvent: boolean): string | null {
     return `handler ${ev.tool} RUNS${statusSuffix}`
   }
 
+  if (ev.type === 'crash') {
+    return `process crashes at write ${ev.atWrite} (client re-sends)`
+  }
+
   if (ev.type === 'handler-end') {
     if (!ev.ok || isViolatingEvent) {
       return `handler ${ev.tool} fails: ${ev.error}`
@@ -216,6 +220,11 @@ export function renderReport(
   lines.push(
     `seed ${report.seed} · ${report.runs} runs · no network, no database`
   )
+  if (report.crashCoverage) {
+    lines.push(
+      `crash sweep · ${report.crashCoverage.scenarios} scenarios · ${report.crashCoverage.crashPointsHit} write crash points hit`
+    )
+  }
 
   if (report.failures.length > 0) {
     for (const failure of report.failures) {

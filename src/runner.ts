@@ -1,11 +1,21 @@
 import { ObjectId } from 'nanosaas/db'
 import type { Agent } from 'openloops/core'
-import { ConfigurationError } from './errors.js'
+import { ConfigurationError, SimulatedCrashError } from './errors.js'
 import type { World } from './world/world.js'
-import type { Scenario } from './scenario.js'
+import type { Scenario, CrashFault } from './scenario.js'
 import type { RecordedRun, StepResult } from './events.js'
 
 export type AgentFactory = () => Agent | Promise<Agent>
+
+function isSimulatedCrashError(err: unknown): boolean {
+  if (!err) return false
+  if (err instanceof SimulatedCrashError) return true
+  if (typeof err === 'object' && (err as any).name === 'SimulatedCrashError') return true
+  if (typeof err === 'object' && (err as any).cause && isSimulatedCrashError((err as any).cause)) return true
+  if (err instanceof Error && err.message.includes('Simulated crash')) return true
+  if (typeof err === 'string' && err.includes('Simulated crash')) return true
+  return false
+}
 
 export async function runScenario(
   world: World,
@@ -73,41 +83,156 @@ export async function runScenario(
       const agent = scenario.reuseAgent ? persistentAgent! : await makeAgent()
       const actor = actors[step.user] ?? actors[0]
 
+      const crashFault = (scenario.faults ?? []).find(
+        (f): f is CrashFault => f.kind === 'crash' && f.step === i
+      )
+
       let res: any
-      try {
-        res = await agent.run({
-          input: {
-            message: step.text,
-            ...(chatId ? { chatId } : {}),
-          },
-          actor: actor as any,
-          options: { executionMode: scenario.mode },
-        })
-      } catch (err: any) {
-        if (err instanceof ConfigurationError) {
-          throw err
+      let didCrash = false
+
+      if (crashFault) {
+        const baseWrites = world.mongo.writes
+        world.mongo.crashAt(baseWrites + crashFault.atWrite)
+        try {
+          try {
+            res = await agent.run({
+              input: {
+                message: step.text,
+                ...(chatId ? { chatId } : {}),
+              },
+              actor: actor as any,
+              options: { executionMode: scenario.mode },
+            })
+          } catch (err: any) {
+            if (err instanceof ConfigurationError) {
+              throw err
+            }
+            if (world.model.lastError instanceof ConfigurationError) {
+              throw world.model.lastError
+            }
+            if (world.mongo.isCrashed || isSimulatedCrashError(err)) {
+              didCrash = true
+            } else {
+              const errorMsg = err instanceof Error ? err.message : String(err)
+              const errorCode = err?.code ?? err?.errorCode
+              world.events.push({
+                type: 'run-end',
+                step: i,
+                chatId,
+                error: errorMsg,
+                ...(errorCode ? { errorCode } : {}),
+              })
+              results.push({
+                step: i,
+                chatId,
+                error: errorMsg,
+                ...(errorCode ? { errorCode } : {}),
+                messages: [],
+                chatsBefore,
+              })
+              continue
+            }
+          }
+
+          if (
+            !didCrash &&
+            (world.mongo.isCrashed ||
+              isSimulatedCrashError(res?.error) ||
+              isSimulatedCrashError(res?.data?.state?.lastError))
+          ) {
+            didCrash = true
+          }
+
+          if (didCrash) {
+            world.events.push({
+              type: 'crash',
+              step: i,
+              atWrite: crashFault.atWrite,
+            })
+            world.mongo.clearCrash()
+
+            // Process restarts: reload model turns and replies, fresh agent
+            world.model.load(step.turns, step.replies ?? {})
+            const restartedAgent = await makeAgent()
+            if (scenario.reuseAgent) {
+              persistentAgent = restartedAgent
+            }
+
+            try {
+              res = await restartedAgent.run({
+                input: {
+                  message: step.text,
+                  ...(chatId ? { chatId } : {}),
+                },
+                actor: actor as any,
+                options: { executionMode: scenario.mode },
+              })
+            } catch (err: any) {
+              if (err instanceof ConfigurationError) {
+                throw err
+              }
+              if (world.model.lastError instanceof ConfigurationError) {
+                throw world.model.lastError
+              }
+              const errorMsg = err instanceof Error ? err.message : String(err)
+              const errorCode = err?.code ?? err?.errorCode
+              world.events.push({
+                type: 'run-end',
+                step: i,
+                chatId,
+                error: errorMsg,
+                ...(errorCode ? { errorCode } : {}),
+              })
+              results.push({
+                step: i,
+                chatId,
+                error: errorMsg,
+                ...(errorCode ? { errorCode } : {}),
+                messages: [],
+                chatsBefore,
+              })
+              continue
+            }
+          }
+        } finally {
+          world.mongo.clearCrash()
         }
-        if (world.model.lastError instanceof ConfigurationError) {
-          throw world.model.lastError
+      } else {
+        try {
+          res = await agent.run({
+            input: {
+              message: step.text,
+              ...(chatId ? { chatId } : {}),
+            },
+            actor: actor as any,
+            options: { executionMode: scenario.mode },
+          })
+        } catch (err: any) {
+          if (err instanceof ConfigurationError) {
+            throw err
+          }
+          if (world.model.lastError instanceof ConfigurationError) {
+            throw world.model.lastError
+          }
+          const errorMsg = err instanceof Error ? err.message : String(err)
+          const errorCode = err?.code ?? err?.errorCode
+          world.events.push({
+            type: 'run-end',
+            step: i,
+            chatId,
+            error: errorMsg,
+            ...(errorCode ? { errorCode } : {}),
+          })
+          results.push({
+            step: i,
+            chatId,
+            error: errorMsg,
+            ...(errorCode ? { errorCode } : {}),
+            messages: [],
+            chatsBefore,
+          })
+          continue
         }
-        const errorMsg = err instanceof Error ? err.message : String(err)
-        const errorCode = err?.code ?? err?.errorCode
-        world.events.push({
-          type: 'run-end',
-          step: i,
-          chatId,
-          error: errorMsg,
-          ...(errorCode ? { errorCode } : {}),
-        })
-        results.push({
-          step: i,
-          chatId,
-          error: errorMsg,
-          ...(errorCode ? { errorCode } : {}),
-          messages: [],
-          chatsBefore,
-        })
-        continue
       }
 
       if (world.model.lastError instanceof ConfigurationError) {
