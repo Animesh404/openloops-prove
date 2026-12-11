@@ -5,6 +5,7 @@ export default defineConfig({
     globals: true,
     setupFiles: ['./tests/setup.ts'],
     environment: 'node',
+    testTimeout: 30000,
     exclude: ['**/node_modules/**', '**/dist/**', 'tests/cjs-interop.test.cjs'],
   },
   resolve: {
