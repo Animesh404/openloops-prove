@@ -45,5 +45,14 @@ export {
 } from './prove.js'
 export { knownUpstream, type KnownUpstream } from './known-upstream.js'
 export { renderStory, renderReport, type RenderStoryFailure } from './report/story.js'
+export {
+  runMutationSuite,
+  curatedMutants,
+  resolveOpenloopsRoot,
+  MutationApplyError,
+  type Mutant,
+  type MutantResult,
+  type MutationReport,
+} from './mutate.js'
 
 

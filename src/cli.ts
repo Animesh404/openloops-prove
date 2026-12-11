@@ -8,6 +8,7 @@ import { configure } from 'nanosaas/common'
 import { ConfigurationError } from './errors.js'
 import { prove, replay } from './prove.js'
 import { renderReport, renderStory } from './report/story.js'
+import { runMutationSuite, curatedMutants, MutationApplyError } from './mutate.js'
 
 process.env.JWT_SECRET ||= '0123456789abcdef0123456789abcdef01234567'
 process.env.LOG_LEVEL ||= 'silent'
@@ -90,11 +91,54 @@ export async function runCli(): Promise<void> {
   const { values, positionals } = parsed
 
   if (positionals.length === 0) {
-    console.error('Usage: openloops-prove <run|replay> <config> [options]')
+    console.error('Usage: openloops-prove <run|replay|mutate> <config> [options]')
     process.exit(2)
   }
 
   const command = positionals[0]
+
+  if (command === 'mutate') {
+    await silenceNanosaasLogger()
+    const color = Boolean(process.stdout.isTTY && !process.env.NO_COLOR)
+    try {
+      const report = await runMutationSuite({ mutants: curatedMutants })
+      if (values.json) {
+        console.log(JSON.stringify(report, null, 2))
+      } else {
+        console.log(
+          `mutation · ${report.mutants} mutants · ${report.killed} killed`
+        )
+        for (const result of report.results) {
+          const mark = result.killed ? (color ? '\u001b[32m✓\u001b[0m' : '✓') : (color ? '\u001b[31m✗\u001b[0m' : '✗')
+          const target = result.mutant.invariant ? ` → ${result.mutant.invariant}` : ''
+          if (result.error) {
+            console.log(`${mark} ${result.mutant.id}${target} — ERROR: ${result.error}`)
+          } else if (result.killed) {
+            console.log(
+              `${mark} ${result.mutant.id}${target} — killed by [${result.violatingInvariants.join(', ')}] (${result.durationMs}ms)`
+            )
+          } else {
+            console.log(
+              `${mark} ${result.mutant.id}${target} — SURVIVED (violated only: [${result.violatingInvariants.join(', ') || 'none'}]) (${result.durationMs}ms)`
+            )
+          }
+        }
+        if (report.survived.length > 0) {
+          console.log(`\nsurvivors: ${report.survived.map((r) => r.mutant.id).join(', ')}`)
+        } else {
+          console.log('\nsurvivors: none')
+        }
+      }
+      process.exit(report.survived.length === 0 ? 0 : 1)
+    } catch (err) {
+      if (err instanceof MutationApplyError) {
+        console.error(err.message)
+        process.exit(1)
+      }
+      throw err
+    }
+  }
+
   if (command !== 'run' && command !== 'replay') {
     console.error(`Unknown command: ${command}`)
     process.exit(2)
