@@ -69,6 +69,34 @@ seed 7 · 2 runs · no network, no database
 | `tenant-isolation` | One user never sees another user's chat history and never modifies another user's chat state. | `docs/harness.md#multitenancy` |
 | `scoped-tool-params` | Every tool handler receives the actor of the user who sent the message. | `docs/harness.md#multitenancy` |
 
+## Crash sweep
+
+```bash
+npx openloops-prove run prove.config.ts --crashes
+```
+
+For each sampled scenario, the sweep fails the Nth database write and every write after it, once for every write index, then re-sends the same message to a fresh `Agent`, as a client would after a process crash. The report prints how many crash points were hit.
+
+With `--crashes` (or `search: { crashes: true }`), five persistence invariants are checked as well as the ones above:
+
+| Invariant | Promise |
+| --- | --- |
+| `no-stuck-chat` | After a crash, the chat accepts the next message and is never left processing. |
+| `resume-equivalence` | After a crash, the run completes all steps with the chat in a valid stop status. |
+| `ledger-matches-reality` | Stored agent actions match probe handler events. |
+| `no-self-repeat-of-effects` | A destructive handler is never started a second time without a new confirmation. |
+| `confirmed-runs-at-most-once` | One confirmation causes each pending destructive action to execute at most once. |
+
+Stock `AgiLoop` on `openloops@0.27.0` currently reports `no-stuck-chat` and `resume-equivalence` violations at some crash points (first seen at `crash:0:3`). This is reported as a failure and is not yet analysed or listed in `src/known-upstream.ts`.
+
+## Mutation suite
+
+```bash
+npx openloops-prove mutate
+```
+
+Checks the checker. It copies the installed `openloops` to a temp directory, disables one safety mechanism at a time in the copy (approval gate, decline handling, grounding, turn budget, repeat guard, tenant scope, crash resume, action ledger), and runs the invariants against each mutant. A mutant is killed only by a violation that the unmodified copy does not produce. The command exits non-zero if any mutant survives. The installed `openloops` is never modified. The 10 curated mutants match the source of `openloops@0.27.0` exactly; on another version a mutant that no longer applies is reported as an error, not as killed.
+
 ## How it works
 
 `openloops-prove` intercepts the three boundaries of an `openloops` agent without mocking business logic. In-memory MongoDB storage replaces the real database via `setMongoDBClientProvider`, enabling instant rollback and state snapshotting. Model interactions are scripted deterministically through `LLMClient.prototype.chat` without making network calls or consuming tokens. Tool handler executions are intercepted at `Tool.prototype.run` with non-invasive probes that record timing, arguments, and actor tenancy. Generated adversarial scenarios then drive the agent across multiple turns to detect invariant violations and shrink counterexamples.
@@ -114,17 +142,18 @@ export default config
 
 `openloops-prove` performs bounded property-based random search, not a formal mathematical proof; a passing run reports "found no counterexample in N runs".
 
-Stage 1 covers:
+Covered so far:
 - 5,000-run soundness verification over stock `AgiLoop` in ~14s without unknown failures.
 - 4 reference buggy loops caught and shrunk in <5s.
 - 100/100 deterministic replay from seed and path.
+- Crash sweep at every write index of the sampled scenarios (Stage 3).
+- 10 curated mutants of `openloops`, all killed (Stage 6, curated mutants only; operator mutants are not done).
 
-Areas planned for subsequent stages are detailed in the [roadmap](docs/superpowers/plans/2026-12-10-roadmap.md):
+Not done, see the [roadmap](docs/superpowers/plans/2026-12-10-roadmap.md):
 - Bounded-exhaustive search (Stage 2)
-- Crash sweeps and fault tolerance (Stage 3)
 - Virtual clock and concurrent interleavings (Stage 4)
-- Promise ledger and multi-step verification (Stage 5)
-- Mutation testing suite (Stage 6)
+- Promise ledger (Stage 5)
+- Guards and limits, MCP trust, automations (Stage 7)
 
 ## Compared with eval packages
 
