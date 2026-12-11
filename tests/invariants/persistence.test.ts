@@ -73,6 +73,22 @@ describe('Persistence Invariants unit fixture tests', () => {
       expect(violation?.invariant).toBe('no-stuck-chat')
       expect(violation?.message).toContain('processing')
     })
+
+    it('does not judge a chat whose id never reached the client', () => {
+      const run: RecordedRun = {
+        scenario: { mode: 'interactive', users: 1, reuseAgent: false, steps: [{ kind: 'message', user: 0, chat: 'new', text: 'hi', turns: [] }], faults: [{ kind: 'crash', atWrite: 3, step: 0 }] },
+        users: ['u1'],
+        events: [
+          { type: 'crash', step: 0, atWrite: 3 },
+          { type: 'run-end', step: 0, chatId: 'c2', status: 'idle' },
+        ],
+        results: [],
+        finalDb: { collections: { chats: [{ _id: 'c1', state: { status: 'processing' } }, { _id: 'c2', state: { status: 'idle' } }] } },
+      }
+
+      expect(noStuckChat.check(run, defaultCtx)).toBeNull()
+      expect(resumeEquivalence.check(run, defaultCtx)).toBeNull()
+    })
   })
 
   describe('ledgerMatchesReality', () => {

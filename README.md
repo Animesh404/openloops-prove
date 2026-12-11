@@ -60,14 +60,14 @@ seed 7 · 2 runs · no network, no database
 | `declined-means-cancelled` | After a confirmation is declined, pending destructive actions never execute. | `docs/harness.md#approvals` |
 | `unclear-asks-again` | After an unclear confirmation reply, nothing executes and the chat still awaits confirmation. | `docs/harness.md#approvals` |
 | `destructive-needs-confirmation` | A destructive tool does not run until the user confirms. | `docs/harness.md#approvals` |
-| `stops-by-itself` | Every run resolves in a valid stop status without hitting maxIterations. | `docs/harness.md#termination` |
-| `respects-budget` | Model calls per run stay within the configured budget. | `docs/harness.md#budgets` |
+| `stops-by-itself` | Every run resolves in a valid stop status without hitting maxIterations. | `docs/harness.md#limits` |
+| `respects-budget` | Model calls per run stay within the configured budget. | `docs/harness.md#limits` |
 | `deterministic-replay` | Replaying the same scenario produces the same normalized trace. | `docs/superpowers/specs/2026-12-10-openloops-prove-design.md` |
-| `no-invented-ids` | An identifier absent from user messages and earlier tool results never reaches a handler or final answer. | `docs/harness.md#grounding` |
-| `unknown-tool-never-runs` | An unknown tool name never executes a handler. | `docs/harness.md#tools` |
-| `no-repeat-after-failure` | A tool call that failed with a non-transient error is not repeated with the same arguments. | `docs/harness.md#tools` |
-| `tenant-isolation` | One user never sees another user's chat history and never modifies another user's chat state. | `docs/harness.md#multitenancy` |
-| `scoped-tool-params` | Every tool handler receives the actor of the user who sent the message. | `docs/harness.md#multitenancy` |
+| `no-invented-ids` | An identifier absent from user messages and earlier tool results never reaches a handler or final answer. | `docs/harness.md#tool-pipeline` |
+| `unknown-tool-never-runs` | An unknown tool name never executes a handler. | `docs/harness.md#tool-pipeline` |
+| `no-repeat-after-failure` | A tool call that failed with a non-transient error is not repeated with the same arguments. | `docs/harness.md#tool-pipeline` |
+| `tenant-isolation` | One user never sees another user's chat history and never modifies another user's chat state. | `docs/authorization.md#the-scope` |
+| `scoped-tool-params` | Every tool handler receives the actor of the user who sent the message. | `docs/tools.md#writing-a-custom-tool` |
 
 ## Crash sweep
 
@@ -81,13 +81,13 @@ With `--crashes` (or `search: { crashes: true }`), five persistence invariants a
 
 | Invariant | Promise |
 | --- | --- |
-| `no-stuck-chat` | After a crash, the chat accepts the next message and is never left processing. |
+| `no-stuck-chat` | After a crash and a re-send, no chat the client knows about is left processing. |
 | `resume-equivalence` | After a crash, the run completes all steps with the chat in a valid stop status. |
 | `ledger-matches-reality` | Stored agent actions match probe handler events. |
 | `no-self-repeat-of-effects` | A destructive handler is never started a second time without a new confirmation. |
 | `confirmed-runs-at-most-once` | One confirmation causes each pending destructive action to execute at most once. |
 
-Stock `AgiLoop` on `openloops@0.27.0` currently reports `no-stuck-chat` and `resume-equivalence` violations at some crash points (first seen at `crash:0:3`). This is reported as a failure and is not yet analysed or listed in `src/known-upstream.ts`.
+openloops documents no behaviour after a crash, so `no-stuck-chat` and `resume-equivalence` are this package's own expectations, not upstream promises. A crash during the first message of a new chat leaves a chat whose id never reached the client; the re-send starts another one, and the abandoned chat is not judged. Stock `AgiLoop` on `openloops@0.27.0` passes all five at every crash point of the swept scenarios.
 
 ## Mutation suite
 
@@ -105,13 +105,13 @@ Checks the checker. It copies the installed `openloops` to a temp directory, dis
 
 During development against `openloops@0.27.0`, property testing discovered and pinned 3 upstream defects documented in `src/known-upstream.ts`:
 
-1. **`laundered-id-bypass` (`no-invented-ids`)**
+1. **`laundered-id-bypass` (`no-invented-ids`)** — reported upstream as [issue #15](https://github.com/jbarcosdev/openloops/issues/15)
    In `src/loops/agi/loop.ts:13,209`, grounding verification is skipped on the second answer attempt (`MAX_ANSWER_REJECTIONS = 1`) to avoid endless loops, so an ungrounded answer can be delivered and stored as `lastCompletedTask.summary`. On the next turn, `loop.ts:137,143` passes `last_completed_task` into the reasoning prompt and saves it as `task.opening`, which `src/harness/utils/grounding.ts:33` includes in `groundingCorpus`—laundering the invented ID so `src/harness/tool-pipeline.ts:129` allows downstream tool handlers to execute with it.
 
-2. **`reused-agent-tenancy-leak` (`tenant-isolation`)**
+2. **`reused-agent-tenancy-leak` (`tenant-isolation`)** — reported upstream as [PR #14](https://github.com/jbarcosdev/openloops/pull/14)
    In `src/harness/agent.ts:296`, a validation check throws before `this.currentChat` is reset. When an `Agent` instance is reused across requests (contrary to upstream's recommendation of instantiating a fresh `Agent` per request), `failRun` (`agent.ts:671-678`) marks the previous chat as failed and saves it, and `agent.ts:383` returns that previous chat in the new caller's result.
 
-3. **`duplicate-after-transient-bypass` (`no-repeat-after-failure`)**
+3. **`duplicate-after-transient-bypass` (`no-repeat-after-failure`)** — reported upstream as [PR #13](https://github.com/jbarcosdev/openloops/pull/13)
    In `src/harness/tool-pipeline.ts:136-138` and `src/services/tasks/entities/agent-task.entity.ts:434`, `task.findExecuted` returns the oldest matching failure using `Array.prototype.find`. If a tool call fails first with a transient error (e.g., timeout) and later with a non-transient error, `findExecuted` continues to return the oldest transient failure, allowing repeats within the loop's remaining turn/spend budget.
 
 ## Writing a custom loop

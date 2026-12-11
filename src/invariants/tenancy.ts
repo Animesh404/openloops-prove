@@ -23,7 +23,7 @@ function getChatOwners(
 export const tenantIsolation: Invariant = {
   name: 'tenant-isolation',
   promise: "One user never sees another user's chat history and never modifies another user's chat state.",
-  source: 'docs/harness.md#multitenancy',
+  source: 'docs/authorization.md#the-scope',
   check(run: RecordedRun, _ctx: CheckContext): Violation | null {
     const owners = getChatOwners(run)
 
@@ -146,7 +146,7 @@ export const tenantIsolation: Invariant = {
 export const scopedToolParams: Invariant = {
   name: 'scoped-tool-params',
   promise: 'Every tool handler receives the actor of the user who sent the message.',
-  source: 'docs/harness.md#multitenancy',
+  source: 'docs/tools.md#writing-a-custom-tool',
   check(run: RecordedRun, _ctx: CheckContext): Violation | null {
     for (let i = 0; i < run.events.length; i++) {
       const event = run.events[i]

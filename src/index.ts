@@ -3,7 +3,7 @@ declare const __PACKAGE_VERSION__: string | undefined
 export const version: string =
   typeof __PACKAGE_VERSION__ !== 'undefined'
     ? __PACKAGE_VERSION__
-    : '0.2.0'
+    : '0.2.1'
 
 export { createWorld, type World } from './world/world.js'
 export { MemoryMongo, type Doc, type Snapshot } from './world/memory-mongo.js'

@@ -13,7 +13,7 @@ export const VALID_STOP_STATUSES = new Set([
 export const stopsByItself: Invariant = {
   name: 'stops-by-itself',
   promise: 'Every run resolves in a valid stop status without hitting maxIterations.',
-  source: 'docs/harness.md#termination',
+  source: 'docs/harness.md#limits',
   check(run: RecordedRun, _ctx: CheckContext): Violation | null {
     const stepCount = run.scenario?.steps?.length ?? 0
     const stepsToCheck: number[] = []
@@ -91,7 +91,7 @@ export const stopsByItself: Invariant = {
 export const respectsBudget: Invariant = {
   name: 'respects-budget',
   promise: 'Model calls per run stay within the configured budget.',
-  source: 'docs/harness.md#budgets',
+  source: 'docs/harness.md#limits',
   check(run: RecordedRun, ctx: CheckContext): Violation | null {
     const budget = ctx.budget?.modelCallsPerRun ?? 30
     const stepCounts = new Map<number, number>()

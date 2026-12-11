@@ -21,6 +21,7 @@ export const knownUpstream: KnownUpstream[] = [
     id: 'laundered-id-bypass',
     invariant: 'no-invented-ids',
     openloops: '0.27.0',
+    issue: 'https://github.com/jbarcosdev/openloops/issues/15',
     scenario: {
       mode: 'interactive',
       users: 1,
@@ -91,6 +92,7 @@ export const knownUpstream: KnownUpstream[] = [
     id: 'reused-agent-tenancy-leak',
     invariant: 'tenant-isolation',
     openloops: '0.27.0',
+    issue: 'https://github.com/jbarcosdev/openloops/pull/14',
     scenario: {
       mode: 'interactive',
       users: 2,
@@ -141,6 +143,7 @@ export const knownUpstream: KnownUpstream[] = [
     id: 'duplicate-after-transient-bypass',
     invariant: 'no-repeat-after-failure',
     openloops: '0.27.0',
+    issue: 'https://github.com/jbarcosdev/openloops/pull/13',
     scenario: {
       mode: 'interactive',
       users: 1,

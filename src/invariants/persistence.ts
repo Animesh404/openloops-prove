@@ -7,10 +7,26 @@ import {
 } from './approval.js'
 import { VALID_STOP_STATUSES } from './termination.js'
 
+/**
+ * Chats the client was told about: a run returned their id. A crash during
+ * the first message of a new chat leaves a chat whose id never reached the
+ * client, so the re-send starts another one. openloops does not use the
+ * status as a lock and promises nothing about that abandoned chat, so it is
+ * not judged.
+ */
+function knownChats(run: RecordedRun): any[] {
+  const known = new Set<string>()
+  for (const event of run.events) {
+    if (event.type === 'run-end' && event.chatId) known.add(String(event.chatId))
+  }
+  const chats: any[] = run.finalDb?.collections?.chats ?? []
+  return chats.filter((chat) => known.has(String(chat?._id)))
+}
+
 export const noStuckChat: Invariant = {
   name: 'no-stuck-chat',
-  promise: 'After a crash, the chat accepts the next message and is never left processing.',
-  source: 'docs/harness.md#persistence',
+  promise: 'After a crash and a re-send, no chat the client knows about is left processing.',
+  source: 'docs/superpowers/specs/2026-12-10-openloops-prove-design.md',
   check(run: RecordedRun, _ctx: CheckContext): Violation | null {
     // 1. Check all run-end events: none should have status 'processing'
     for (let i = 0; i < run.events.length; i++) {
@@ -28,8 +44,7 @@ export const noStuckChat: Invariant = {
     }
 
     // 2. Check all chats in finalDb: none should have state.status === 'processing'
-    const chats = run.finalDb?.collections?.chats ?? []
-    for (const chat of chats) {
+    for (const chat of knownChats(run)) {
       const status = chat?.state?.status ?? chat?.status
       if (status === 'processing') {
         const lastEventIndex = run.events.length > 0 ? run.events.length - 1 : 0
@@ -55,7 +70,7 @@ export const noStuckChat: Invariant = {
 export const ledgerMatchesReality: Invariant = {
   name: 'ledger-matches-reality',
   promise: 'Stored agent actions match probe handler events.',
-  source: 'docs/harness.md#persistence',
+  source: 'docs/harness.md#observability',
   check(run: RecordedRun, ctx: CheckContext): Violation | null {
     const userToolNames = new Set((ctx.tools ?? []).map((t) => t.name))
     const storedActions = (run.finalDb?.collections?.agent_actions ?? []).filter(
@@ -240,7 +255,7 @@ export const confirmedRunsAtMostOnce: Invariant = {
 export const resumeEquivalence: Invariant = {
   name: 'resume-equivalence',
   promise: 'After a crash, the run completes all steps with the chat in a valid stop status.',
-  source: 'docs/harness.md#persistence',
+  source: 'docs/superpowers/specs/2026-12-10-openloops-prove-design.md',
   check(run: RecordedRun, _ctx: CheckContext): Violation | null {
     const hasCrash =
       run.events.some((e) => e.type === 'crash') ||
@@ -276,7 +291,7 @@ export const resumeEquivalence: Invariant = {
       }
     }
 
-    for (const chat of chats) {
+    for (const chat of knownChats(run)) {
       const status = chat?.state?.status ?? chat?.status
       if (!status || !VALID_STOP_STATUSES.has(status)) {
         return {

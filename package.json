@@ -1,6 +1,6 @@
 {
   "name": "openloops-prove",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "description": "Seeded, offline property checker for openloops agents",
   "type": "module",
   "license": "Apache-2.0",

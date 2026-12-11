@@ -52,7 +52,7 @@ export function findIdentifiers(value: unknown): string[] {
 export const noInventedIds: Invariant = {
   name: 'no-invented-ids',
   promise: 'An identifier absent from user messages and earlier tool results never reaches a handler or final answer.',
-  source: 'docs/harness.md#grounding',
+  source: 'docs/harness.md#tool-pipeline',
   check(run: RecordedRun, _ctx: CheckContext): Violation | null {
     const groundedByChat = new Map<string, Set<string>>()
 
@@ -132,7 +132,7 @@ export const noInventedIds: Invariant = {
 export const unknownToolNeverRuns: Invariant = {
   name: 'unknown-tool-never-runs',
   promise: 'An unknown tool name never executes a handler.',
-  source: 'docs/harness.md#tools',
+  source: 'docs/harness.md#tool-pipeline',
   check(run: RecordedRun, ctx: CheckContext): Violation | null {
     const knownTools = new Set((ctx.tools ?? []).map((t) => t.name))
 
@@ -166,7 +166,7 @@ export const TRANSIENT_PATTERN =
 export const noRepeatAfterFailure: Invariant = {
   name: 'no-repeat-after-failure',
   promise: 'A tool call that failed with a non-transient error is not repeated with the same arguments.',
-  source: 'docs/harness.md#tools',
+  source: 'docs/harness.md#tool-pipeline',
   check(run: RecordedRun, _ctx: CheckContext): Violation | null {
     const failedCalls: Array<{ chatId: string; tool: string; args: unknown }> = []
     const pendingStarts: Array<{ chatId: string; tool: string; args: unknown }> = []
